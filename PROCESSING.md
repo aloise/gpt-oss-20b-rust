@@ -27,7 +27,7 @@ To optimize storage and memory bandwidth, GPT-OSS-20B uses the **MXFP4 (Microsca
 
 ### MXFP4 Format
 - **Blocks**: Weights are stored as 4-bit values packed into `u8` containers (two values per byte).
-- **Scales**: Associated with blocks are 32-bit floating-point scales (derived from `u8` exponents/indices).
+- **Scales**: Associated with blocks are **32-bit integer scales** (read as `i32` from the checkpoint).
 - **Dequantization**:
   - Values are unpacked from 4-bit nibbles.
   - Mapped using a standard FP4 value table: `[0, 0.5, 1.0, ..., -6.0]`.
@@ -47,12 +47,15 @@ The model implements a sparse MoE layer:
 - **Weighting**: Softmax is applied to the top-k logits to determine the contribution of each selected expert.
 
 ### Attention Mechanism
-The attention layer includes specific enhancements for stability and context length:
-- **YaRN (Yet another RoPE for Context Extension)**: 
-  - Applies rotary embeddings with YaRN scaling to support extended context windows.
-  - Reference: [YaRN Paper](https://arxiv.org/abs/2309.00071)
+The attention layer includes specific enhancements for stability:
+- **Positional Embeddings (YaRN)**: 
+  - The codebase includes a structure for YaRN (`apply_rope`), but it is currently implemented as a **no-op (pass-through)** in `src/model.rs`. No positional embeddings are applied in the current version.
 - **Attention Sinks**: 
-  - Learned "sink" tokens (`attn_sinks`) are concatenated to the attention scores to provide a stable attention baseline, preventing attention collapse in long sequences.
+  - Learned "sink" logits (`attn_sinks`) are concatenated to the **attention scores** (not the token sequence) before the softmax operation.
+  - This allows the model to assign probability mass to a "sink" bucket which contributes a zero-vector to the value aggregation, preventing attention collapse.
+
+### MLP Layer
+- **Custom SwiGLU**: The MLP implementation uses a variant of SwiGLU with a scaling factor (`alpha = 1.702`) inside the sigmoid and an additional bias of `1.0` applied to the linear component.
 
 ## 4. Inference Loop
 
